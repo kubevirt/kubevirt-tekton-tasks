@@ -17,6 +17,8 @@ make test-with-reports
 
 Require a running Kubernetes cluster with KubeVirt, Tekton, and CDI deployed.
 
+The `automation/e2e-deploy-resources.sh` script installs KubeVirt, Tekton, and CDI. During the Tekton install it disables the `SharedResource` component (`spec.platforms.openshift.sharedResource.enabled: false` in `TektonConfig/config`), because the Tekton Operator v0.82.0 SharedResource webhook crashloops on the injected TLS flags and its zero-disruption PodDisruptionBudget stalls node drains. Central TLS remains enabled for the other Tekton components; the script does not disable or reconfigure it.
+
 By default, E2E scripts deploy pre-built images from `quay.io` (`make deploy`). To test with **locally built images** instead, set `DEV_MODE=true` (either export it or edit `automation/e2e-source.sh`). When enabled, the scripts use `make cluster-sync` which builds images locally and push them to the cluster registry.
 
 ### DEV_MODE Decision Criteria
@@ -41,7 +43,8 @@ The `DEV_MODE` environment variable controls whether E2E tests use locally built
 - Set in `automation/e2e-source.sh` or export before running tests
 
 ```bash
-# Deploy dependencies (KubeVirt, Tekton, CDI)
+# Deploy dependencies (KubeVirt, Tekton, CDI); disables Tekton
+# SharedResource while keeping central TLS for the other components
 ./automation/e2e-deploy-resources.sh
 
 # Run E2E tests with locally built images
