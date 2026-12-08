@@ -93,6 +93,7 @@ func (c *DiskVirtLibguestfsTestConfig) GetTaskRunWithName(nameSuffix string) *pi
 	} else {
 		taskName = DiskVirtCustomizeTaskName
 	}
+	// pipelines-scc rejects fsGroup 107; the disk is owned by 107, so UID 107 suffices.
 	var qemuUser int64 = 107
 	return &pipev1.TaskRun{
 		ObjectMeta: metav1.ObjectMeta{
@@ -110,7 +111,6 @@ func (c *DiskVirtLibguestfsTestConfig) GetTaskRunWithName(nameSuffix string) *pi
 			PodTemplate: &pod.PodTemplate{
 				SecurityContext: &corev1.PodSecurityContext{
 					RunAsUser: &qemuUser,
-					FSGroup:   &qemuUser,
 				},
 			},
 		},
