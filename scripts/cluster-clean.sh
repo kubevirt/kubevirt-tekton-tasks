@@ -49,6 +49,11 @@ pushd modules
         kubectl delete $RESOURCE --all
     done
 
+    if [[ "${IS_OKD}" == "true" ]]; then
+      # revoke the anyuid binding added by cluster-test.sh
+      oc adm policy remove-scc-from-user anyuid "system:serviceaccount:${TEST_NS}:pipeline" > /dev/null 2>&1 || true
+    fi
+
     kubectl delete namespace "$TEST_NS"
   done
 popd

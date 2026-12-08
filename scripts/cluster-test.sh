@@ -24,6 +24,14 @@ mkdir -p "${ARTIFACT_DIR}"
 
 kubectl get namespaces -o name | grep -Eq "^namespace/$DEPLOY_NAMESPACE$" || kubectl create namespace "$DEPLOY_NAMESPACE" > /dev/null
 
+if [[ "${IS_OKD}" == "true" ]]; then
+  # disk-virt pods need fsGroup 107, which pipelines-scc rejects; allow anyuid.
+  ANYUID_SUBJECT="system:serviceaccount:${DEPLOY_NAMESPACE}:pipeline"
+  trap 'oc adm policy remove-scc-from-user anyuid "${ANYUID_SUBJECT}" > /dev/null 2>&1 || true' EXIT
+  kubectl create serviceaccount pipeline -n "${DEPLOY_NAMESPACE}" \
+    --dry-run=client -o yaml | kubectl apply -f - > /dev/null
+  oc adm policy add-scc-to-user anyuid -z pipeline -n "${DEPLOY_NAMESPACE}"
+fi
 
 pushd test || exit
   rm -rf dist

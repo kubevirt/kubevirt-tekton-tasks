@@ -38,6 +38,9 @@ func (c *PipelineTestConfig) GetPipelineRun() *pipev1.PipelineRun {
 			Timeouts:     &pipev1.TimeoutFields{Pipeline: &metav1.Duration{Duration: c.GetTaskRunTimeout()}},
 			TaskRunSpecs: c.PipelineRunData.TaskRunSpecs,
 			Params:       c.PipelineRunData.Params,
+			TaskRunTemplate: pipev1.PipelineTaskRunTemplate{
+				ServiceAccountName: "pipeline",
+			},
 		},
 	}
 	c.PipelineRun = pipelineRun
