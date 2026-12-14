@@ -237,6 +237,29 @@ const (
 	// TaskRunReasonResourceVerificationFailed indicates that the task fails the trusted resource verification,
 	// it could be the content has changed, signature is invalid or public key is invalid
 	TaskRunReasonResourceVerificationFailed TaskRunReason = "ResourceVerificationFailed"
+	// TaskRunReasonPodEvicted indicates that the TaskRun's pod was evicted
+	// (e.g., due to exceeding ephemeral storage limits or node pressure).
+	TaskRunReasonPodEvicted TaskRunReason = "PodEvicted"
+	// TaskRunReasonStepOOM indicates a step container was killed due to
+	// running out of memory (OOMKilled).
+	TaskRunReasonStepOOM TaskRunReason = "StepOOM"
+	// TaskRunReasonStepFailed indicates a step container failed (non-OOM),
+	// e.g., bad image, crash, or non-zero exit code.
+	TaskRunReasonStepFailed TaskRunReason = "StepFailed"
+	// TaskRunReasonSidecarOOM indicates a sidecar container was killed due
+	// to running out of memory (OOMKilled).
+	TaskRunReasonSidecarOOM TaskRunReason = "SidecarOOM"
+	// TaskRunReasonSidecarFailed indicates a sidecar container failed
+	// (non-OOM), e.g., bad image or crash.
+	TaskRunReasonSidecarFailed TaskRunReason = "SidecarFailed"
+	// TaskRunReasonInitContainerOOM indicates an internal Tekton init
+	// container (prepare, place-scripts, working-dir-initializer) was
+	// killed due to running out of memory (OOMKilled).
+	TaskRunReasonInitContainerOOM TaskRunReason = "InitContainerOOM"
+	// TaskRunReasonInitContainerFailed indicates an internal Tekton init
+	// container (prepare, place-scripts, working-dir-initializer) failed
+	// (non-OOM), e.g., due to node memory pressure or runtime errors.
+	TaskRunReasonInitContainerFailed TaskRunReason = "InitContainerFailed"
 	// TaskRunReasonFailureIgnored is the reason set when the Taskrun has failed due to pod execution error and the failure is ignored for the owning PipelineRun.
 	// TaskRuns failed due to reconciler/validation error should not use this reason.
 	TaskRunReasonFailureIgnored TaskRunReason = "FailureIgnored"
@@ -327,7 +350,8 @@ type TaskRunStatusFields struct {
 	// +listType=atomic
 	Sidecars []SidecarState `json:"sidecars,omitempty"`
 
-	// TaskSpec contains the Spec from the dereferenced Task definition used to instantiate this TaskRun.
+	// TaskSpec contains the Task spec used to instantiate the run, without documentation-only descriptions by default.
+	// Descriptions are retained when keep-status-spec-descriptions is true at snapshot creation.
 	TaskSpec *TaskSpec `json:"taskSpec,omitempty"`
 
 	// Provenance contains some key authenticated metadata about how a software artifact was built (what sources, what inputs/outputs, etc.).
@@ -417,6 +441,7 @@ type SidecarState struct {
 }
 
 // +genclient
+// +kubebuilder:object:root=true
 // +genreconciler:krshapedlogic=false
 // +k8s:deepcopy-gen:interfaces=k8s.io/apimachinery/pkg/runtime.Object
 
