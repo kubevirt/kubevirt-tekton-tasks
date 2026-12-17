@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/google/go-containerregistry/pkg/authn"
@@ -67,13 +68,32 @@ func Build(diskPath string, config v1.Config, architecture string) (v1.Image, er
 	return image, nil
 }
 
+func splitDestinationScheme(destination string) (ref string, options []name.Option) {
+	if ref, ok := strings.CutPrefix(destination, "http://"); ok {
+		return ref, []name.Option{name.Insecure}
+	}
+	if ref, ok := strings.CutPrefix(destination, "https://"); ok {
+		return ref, []name.Option{}
+	}
+	return destination, []name.Option{}
+}
+
+func parseImageReference(destination string) (name.Reference, error) {
+	ref, options := splitDestinationScheme(destination)
+	parsed, err := name.ParseReference(ref, options...)
+	if err != nil {
+		return nil, fmt.Errorf("error parsing image destination %q: %w", destination, err)
+	}
+	return parsed, nil
+}
+
 func Push(image v1.Image, imageDestination string, pushTimeout int, auth *authn.Basic) error {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute*time.Duration(pushTimeout))
 	defer cancel()
 
-	ref, err := name.ParseReference(imageDestination)
+	ref, err := parseImageReference(imageDestination)
 	if err != nil {
-		return fmt.Errorf("error parsing image reference: %v", err)
+		return err
 	}
 
 	totalSize, err := calculateImageSize(image)
@@ -90,8 +110,7 @@ func Push(image v1.Image, imageDestination string, pushTimeout int, auth *authn.
 		defer close(done)
 		trackUploadProgress(progressChan, totalSize)
 	}()
-	err = remote.Write(ref, image,
-		remote.WithAuth(auth),
+	writeOptions := []remote.Option{
 		remote.WithContext(ctx),
 		remote.WithProgress(progressChan),
 		remote.WithRetryBackoff(remote.Backoff{
@@ -101,7 +120,12 @@ func Push(image v1.Image, imageDestination string, pushTimeout int, auth *authn.
 			Steps:    5,
 			Cap:      60 * time.Second,
 		}),
-	)
+	}
+	if auth != nil {
+		writeOptions = append(writeOptions, remote.WithAuth(auth))
+	}
+
+	err = remote.Write(ref, image, writeOptions...)
 
 	<-done
 
@@ -132,13 +156,15 @@ func calculateImageSize(image v1.Image) (int64, error) {
 
 func RegistryAuth() (*authn.Basic, error) {
 	username := os.Getenv("ACCESS_KEY_ID")
-	if username == "" {
-		return nil, fmt.Errorf("ACCESS_KEY_ID environment variable is not set")
+	password := os.Getenv("SECRET_KEY")
+
+	if username == "" && password == "" {
+		// No credentials provided, use anonymous access (e.g. in-cluster registries).
+		return nil, nil
 	}
 
-	password := os.Getenv("SECRET_KEY")
-	if password == "" {
-		return nil, fmt.Errorf("SECRET_KEY environment variable is not set")
+	if username == "" || password == "" {
+		return nil, fmt.Errorf("ACCESS_KEY_ID and SECRET_KEY must either both be set or both be empty")
 	}
 
 	return &authn.Basic{

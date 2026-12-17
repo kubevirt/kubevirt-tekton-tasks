@@ -20,6 +20,7 @@ import (
 var _ = Describe("Pipelines tests", func() {
 	f := framework.NewFramework()
 	It("DV is created, disk-virt-sysprep, create dv, delete dvs", func() {
+		// pipelines-scc rejects fsGroup 107; the disk is owned by 107, so UID 107 suffices.
 		var qemuUser int64 = 107
 		config := &testconfigs.PipelineTestConfig{
 			TaskRunTestConfig: testconfigs.TaskRunTestConfig{
@@ -143,7 +144,6 @@ spec:
 						PodTemplate: &pod.PodTemplate{
 							SecurityContext: &corev1.PodSecurityContext{
 								RunAsUser: &qemuUser,
-								FSGroup:   &qemuUser,
 							},
 						},
 					},
