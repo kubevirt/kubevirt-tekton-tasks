@@ -2,7 +2,6 @@ package test
 
 import (
 	"context"
-	"os"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -18,9 +17,6 @@ import (
 	cdiv1beta1 "kubevirt.io/containerized-data-importer-api/pkg/apis/core/v1beta1"
 	"kubevirt.io/kubevirt/pkg/libvmi"
 
-	"github.com/google/go-containerregistry/pkg/authn"
-	"github.com/google/go-containerregistry/pkg/name"
-	"github.com/google/go-containerregistry/pkg/v1/remote"
 	"github.com/kubevirt/kubevirt-tekton-tasks/test/constants"
 	"github.com/kubevirt/kubevirt-tekton-tasks/test/framework"
 	"github.com/kubevirt/kubevirt-tekton-tasks/test/runner"
@@ -29,10 +25,8 @@ import (
 )
 
 var (
-	secretName       string
-	imageDestination string
-	registryKeyId    string
-	registryKey      string
+	secretName              string
+	dummyRegistryCredential = []byte("dummy")
 )
 
 var _ = Describe("Run disk-uploader", func() {
@@ -42,15 +36,6 @@ var _ = Describe("Run disk-uploader", func() {
 		if f.TestOptions.SkipDiskUploaderTests {
 			Skip("skipDiskUploaderTests is set to true, skipping tests")
 		}
-
-		imageDestination = os.Getenv("IMAGE_DESTINATION")
-		Expect(imageDestination).ToNot(BeEmpty())
-
-		registryKeyId = os.Getenv("REGISTRY_ACCESS_KEY_ID")
-		Expect(registryKeyId).ToNot(BeEmpty())
-
-		registryKey = os.Getenv("REGISTRY_SECRET_KEY")
-		Expect(registryKey).ToNot(BeEmpty())
 
 		secretName = constants.E2ETestsRandomName("disk-uploader-credentials")
 		_, err := createRegistryCredentials(f.CoreV1Client, secretName, f.DeployNamespace)
@@ -64,6 +49,11 @@ var _ = Describe("Run disk-uploader", func() {
 
 		f.ManageVMs(alpineVm)
 		f.ManageDataVolumes(alpineDataVolume)
+
+		registryService, err := deployEphemeralRegistry(f)
+		Expect(err).ToNot(HaveOccurred())
+		defer cleanupEphemeralRegistry(f, registryService)
+		imageDestination := registryImageDestination(f.DeployNamespace, registryService)
 
 		_, err = vm.WaitForVM(f.KubevirtClient, f.DeployNamespace, alpineVm.Name, "", constants.Timeouts.WaitForVMStart.Duration, false)
 		Expect(err).ToNot(HaveOccurred())
@@ -88,26 +78,17 @@ var _ = Describe("Run disk-uploader", func() {
 		digest := taskRun.GetResults()[constants.DigestResultName]
 		Expect(digest).ToNot(BeEmpty())
 
-		ref, err := name.ParseReference(imageDestination)
+		manifestDigest, configDigest, err := registryManifestDigest(f, f.DeployNamespace, registryService, registryRepo, registryTag)
 		Expect(err).ToNot(HaveOccurred())
+		Expect(manifestDigest).To(Equal(digest))
 
-		descriptor, err := remote.Get(ref, remote.WithAuth(&authn.Basic{
-			Username: registryKeyId,
-			Password: registryKey,
-		}))
-		Expect(err).ToNot(HaveOccurred())
-		Expect(descriptor.Digest.String()).To(Equal(digest))
-
-		uploadedImage, err := descriptor.Image()
-		Expect(err).ToNot(HaveOccurred())
-
-		imageConfig, err := uploadedImage.ConfigFile()
+		imageArchitecture, imageOS, err := registryImageConfig(f, f.DeployNamespace, registryService, registryRepo, configDigest)
 		Expect(err).ToNot(HaveOccurred())
 
 		vmArchitecture := alpineVm.Spec.Template.Spec.Architecture
 		Expect(vmArchitecture).ToNot(BeEmpty())
-		Expect(imageConfig.Architecture).To(Equal(vmArchitecture))
-		Expect(imageConfig.OS).To(Equal("linux"))
+		Expect(imageArchitecture).To(Equal(vmArchitecture))
+		Expect(imageOS).To(Equal("linux"))
 	})
 })
 
@@ -118,8 +99,8 @@ func createRegistryCredentials(client kubeclientcorev1.CoreV1Interface, name, na
 		},
 		Type: corev1.SecretTypeOpaque,
 		Data: map[string][]byte{
-			"accessKeyId": []byte(registryKeyId),
-			"secretKey":   []byte(registryKey),
+			"accessKeyId": dummyRegistryCredential,
+			"secretKey":   dummyRegistryCredential,
 		},
 	}
 
