@@ -77,7 +77,7 @@ spec:
         -   name: name
             value: cleanup-vm
         -   name: version
-            value: v0.26.0
+            value: v0.27.0
         resolver: hub
 ```
 
