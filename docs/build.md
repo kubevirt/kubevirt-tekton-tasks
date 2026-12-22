@@ -8,6 +8,20 @@
 - Go version: defined in `go.mod` (check the `go` directive). Pinned Kubernetes/OpenShift/CDI versions via `replace` directives in `go.mod`.
 - **Do NOT bump the Go version without confirmation.** Before upgrading, verify which Go version the midstream is using - the upstream version must stay compatible. On **release branches**, never bump the Go version as it would break midstream builds.
 
+## Python and Ansible requirements
+
+Use a maintained Python 3 release. The Go version check runs `python3 scripts/check-go-version-bump.py` on GitHub's `ubuntu-latest` runner, so its interpreter can change with the runner image. The script uses `str.removeprefix()`, introduced in Python 3.9. The project has no Python version test matrix. See the [Python release status](https://devguide.python.org/versions/).
+
+Run the executable Windows EFI installer helper as `./getisourl.py` from its directory. Its shebang selects `python3` on your path. Install Selenium for that interpreter and provide Chromium and a compatible ChromeDriver as described in the [installer instructions](../release/pipelines/windows-efi-installer/README.md#obtaining-a-download-url-in-an-automated-way).
+
+For `make generate-yaml-tasks` and `make generate-pipelines`, choose a maintained ansible-core release that supports your controller Python. Python 3.14 with ansible-core 2.22 is one tested combination. Run `ansible-playbook --version` to see both versions. See the [ansible-core support matrix](https://docs.ansible.com/projects/ansible/latest/reference_appendices/release_and_maintenance.html#ansible-core-support-matrix).
+
+The pipeline playbook relies on the environment lookup's `default` option, introduced in ansible-core 2.13. With 2.11.12 and 2.12.10, leaving `USE_RESOLVER_IN_MANIFESTS` and `DOWNLOAD_CONFIGMAPS` unset produces a successful run that omits hub resolver references and ConfigMap import tasks from both Windows pipelines. See the [environment lookup documentation](https://docs.ansible.com/projects/ansible/latest/collections/ansible/builtin/env_lookup.html).
+
+### Contributor hosts
+
+The existing build and generation workflows use **Linux with Bash**. Native Windows and macOS execution of these workflows, including Python helpers such as `getisourl.py`, is not validated by repository CI. Use a Linux environment to follow the documented workflow. This host expectation is separate from the OKD/OCP target clusters below and from Windows guests managed by the tasks.
+
 ## Build commands
 
 ```bash
