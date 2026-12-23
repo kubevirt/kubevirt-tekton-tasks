@@ -37,6 +37,7 @@ import (
 )
 
 // +genclient
+// +kubebuilder:object:root=true
 // +genreconciler:krshapedlogic=false
 // +k8s:deepcopy-gen:interfaces=k8s.io/apimachinery/pkg/runtime.Object
 
@@ -366,6 +367,9 @@ const (
 	// PipelineRunReasonStopping indicates that no new Tasks will be scheduled by the controller, and the
 	// pipeline will stop once all running tasks complete their work
 	PipelineRunReasonStopping PipelineRunReason = "PipelineRunStopping"
+	// PipelineRunReasonTimedOutRunningFinally indicates that the tasks timeout has been exceeded
+	// and no new DAG tasks will be scheduled, but final tasks are now running
+	PipelineRunReasonTimedOutRunningFinally PipelineRunReason = "PipelineRunTimeoutRunningFinally"
 	// PipelineRunReasonCancelledRunningFinally indicates that pipeline has been gracefully cancelled
 	// and no new Tasks will be scheduled by the controller, but final tasks are now running
 	PipelineRunReasonCancelledRunningFinally PipelineRunReason = "CancelledRunningFinally"
@@ -532,7 +536,8 @@ type PipelineRunStatusFields struct {
 	// +listType=atomic
 	Results []PipelineRunResult `json:"results,omitempty"`
 
-	// PipelineSpec contains the exact spec used to instantiate the run.
+	// PipelineSpec contains the Pipeline spec used to instantiate the run, without documentation-only descriptions by default.
+	// Descriptions are retained when keep-status-spec-descriptions is true at snapshot creation.
 	// See Pipeline.spec (API version: tekton.dev/v1)
 	// +kubebuilder:pruning:PreserveUnknownFields
 	// +kubebuilder:validation:Schemaless
